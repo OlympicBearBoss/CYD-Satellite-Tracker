@@ -29,6 +29,9 @@ window.renderGnssTelemetry=function(gnss,connected){
  put("gnssInUse",Number.isFinite(inUse)?String(inUse):"—");
  put("gnssReceiver",gnss?.receiver||"QUEScan AN251 · u-blox M10");
  const root=$("gnssConstellationGroups");if(!root)return;
+ const signature=JSON.stringify([connected,english,inView,inUse,systems,satellites.map(item=>[item.system,item.svid,item.cn0_dbhz])]);
+ if(root.dataset.signature===signature)return;
+ root.dataset.signature=signature;
  root.replaceChildren();
  const groups=[
   ["gps","GPS"],["glonass","GLONASS"],["galileo","GALILEO"],

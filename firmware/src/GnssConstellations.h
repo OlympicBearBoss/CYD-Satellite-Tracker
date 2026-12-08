@@ -203,7 +203,7 @@ private:
         fields[fieldCount++] = p + 1;
       }
     }
-    if (strlen(fields[0]) < 6 || strcmp(fields[0] + 3, "GSV") != 0) return;
+    if (strlen(fields[0]) < 5 || strcmp(fields[0] + 2, "GSV") != 0) return;
 
     char talker[3] = {fields[0][0], fields[0][1], '\0'};
     lastGsvMs_ = nowMs;

@@ -662,6 +662,46 @@ function setCydDeviceStatus(message,ok=false){
  const node=$("cydDeviceStatus");if(!node)return;
  node.textContent=message;node.style.color=ok?"#80e5b8":"#ffbf83";
 }
+window.renderGnssTelemetry=function(gnss,connected){
+ const put=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
+ const systems=gnss&&gnss.systems&&typeof gnss.systems==="object"?gnss.systems:{};
+ const satellites=gnss&&Array.isArray(gnss.satellites)?gnss.satellites:[];
+ const inView=Number(gnss?.satellites_in_view??(connected?0:NaN));
+ const inUse=Number(gnss?.satellites_in_use??(connected?0:NaN));
+ put("gnssPanelState",connected?(gnss?.data_valid?"CYD LIVE · GNSS":"CYD LIVE · ПОИСК"):"НЕТ ДАННЫХ CYD");
+ put("gnssInView",Number.isFinite(inView)?String(inView):"—");
+ put("gnssInUse",Number.isFinite(inUse)?String(inUse):"—");
+ put("gnssReceiver",gnss?.receiver||"QUEScan AN251 · u-blox M10");
+ const root=$("gnssConstellationGroups");if(!root)return;
+ root.replaceChildren();
+ const groups=[["gps","GPS"],["glonass","GLONASS"],["galileo","GALILEO"],["beidou","BEIDOU"],["qzss","QZSS"],["sbas","SBAS"]];
+ for(const [key,label] of groups){
+  const card=document.createElement("section");card.className="gnss-system-card";
+  const head=document.createElement("div");head.className="gnss-system-head";
+  const name=document.createElement("b");name.textContent=label;
+  const count=document.createElement("strong");
+  const detail=satellites.filter(item=>String(item.system||"").toLowerCase()===key);
+  const n=Number(systems[key]??detail.length);
+  count.textContent=Number.isFinite(n)?String(n):"—";
+  head.append(name,count);card.append(head);
+  const chips=document.createElement("div");chips.className="gnss-sv-list";
+  detail.sort((a,b)=>Number(a.svid)-Number(b.svid));
+  for(const sat of detail){
+   const chip=document.createElement("span");chip.className="gnss-sv-chip";
+   const id=Number(sat.svid),signal=Number(sat.cn0_dbhz);
+   chip.textContent="PRN "+(Number.isFinite(id)?String(id):"—")+(Number.isFinite(signal)&&signal>0?" · "+signal:"");
+   chips.append(chip);
+  }
+  if(!detail.length){
+   const empty=document.createElement("span");empty.className="gnss-empty";
+   empty.textContent=n>0?"Спутники видны, детализация не передана":(connected?"Нет видимых спутников":"Ожидание CYD");
+   chips.append(empty);
+  }
+  card.append(chips);root.append(card);
+ }
+ const note=$("gnssDataNote");
+ if(note)note.textContent="Видимые спутники поступают из NMEA GSV; спутники в навигационном решении — из GGA. Это разные показатели. Данные по сигналам BeiDou B1C могут быть неполными в GSV.";
+};
 function setRuntimeMode(connected,status=null){
  cydLiveConnected=connected;cydLiveStatus=connected?status:null;
  const headerConnection=$("headerConnectionText");if(headerConnection)headerConnection.textContent=connected?(lang==="en"?"CYD LIVE":"CYD ПОДКЛЮЧЁН"):(lang==="en"?"SIMULATION":"СИМУЛЯЦИЯ");
@@ -725,7 +765,7 @@ function setRuntimeMode(connected,status=null){
  put("kpiAz",magFresh?compassHeading.toFixed(1)+"°":"—");
  put("kpiEl",accFresh?Number(acc.pitch_deg).toFixed(1)+"°":"—");
  put("kpiGps",gpsFresh?Number(status.latitude).toFixed(4)+"°, "+Number(status.longitude).toFixed(4)+"°":connected?"НЕТ FIX":"—");
- put("kpiGpsMeta",gpsFresh?"FIX · "+String(status.gps_satellites??"—")+" спутн.":connected?"Ожидание GPS":"Нет связи");
+ put("kpiGpsMeta",gpsFresh?"FIX · "+String(used)+" из "+String(visible)+" видимых":connected?"Ожидание GNSS":"Нет связи");
 }
 function renderMotorTestStatus(connected,status){
  const c=status&&status.control?status.control:{},active=connected&&c.motor_test_active===true;

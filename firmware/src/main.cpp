@@ -23,6 +23,7 @@
 #include "ui_assets.h"
 #include "BoardConfig.h"
 #include "WifiConfig.h"
+#include "GnssConstellations.h"
 
 // Trust anchors for CelesTrak HTTPS: USERTrust RSA Certification Authority
 // and Sectigo Public Server Authentication Root R46, both from Mozilla's CA store.
@@ -168,6 +169,7 @@ static uint16_t uiTextBg = TFT_BLACK;
 static uint8_t uiTextDatum = TL_DATUM;
 SPIClass touchSPI(VSPI);
 TinyGPSPlus gps;
+static GnssConstellationTracker gnssTracker;
 Preferences prefs;
 
 // QMC5883P magnetometer (Adafruit_QMC5883P) and ADXL345 are managed by SensorSuite.h.
@@ -666,7 +668,7 @@ static void showInitialization() {
   compactStatusRow(135,"ANGLE / ADXL345",
     sensorStatusText(sensorSuite.accel_present,sensorSuite.accel_read_ok,sensorSuite.tilt_valid),
     sensorStatusColor(sensorSuite.accel_present,sensorSuite.accel_read_ok,sensorSuite.tilt_valid));
-  compactStatusRow(159,"GPS MODULE",gpsSeen?"DATA":"SEARCHING",gpsSeen?TFT_GREEN:TFT_YELLOW);
+  compactStatusRow(159,"GNSS M10",gpsSeen?"DATA":"SEARCHING",gpsSeen?TFT_GREEN:TFT_YELLOW);
   setUiTextDatum(BC_DATUM);
   setUiTextColor(TFT_ORANGE,BG);
   drawUiString("Motors remain disabled during startup",tft.width()/2,tft.height()-1,1);
@@ -1088,7 +1090,7 @@ static void drawGpsPanel() {
   }
   setUiTextDatum(TL_DATUM);
   setUiTextColor(TFT_CYAN,panelHi); drawUiString("GPS",11,155,1);
-  setUiTextColor(TFT_CYAN,panelHi); drawUiString("SATELLITES",117,155,1);
+  setUiTextColor(TFT_CYAN,panelHi); drawUiString("GNSS IN VIEW",117,155,1);
   setUiTextColor(TFT_CYAN,panelHi); drawUiString("LINK",223,155,1);
   updateGpsTelemetry();
 }
@@ -1109,7 +1111,7 @@ static void updateGpsTelemetry() {
   // This is the GNSS receiver's satellite count, not the orbital catalog.
   tft.fillRect(116,169,91,25,0x1045);
   setUiTextDatum(MC_DATUM);
-  snprintf(line,sizeof(line),"%02lu",(unsigned long)(gps.satellites.isValid()?gps.satellites.value():0));
+  snprintf(line,sizeof(line),"%02u",(unsigned)gnssTracker.totalCount(millis()));
   setUiTextColor(TFT_WHITE,0x1045); drawUiString(line,161,182,4);
   // Wi-Fi state and UTC clock.
   tft.fillRect(222,169,90,25,0x1045);
@@ -1191,24 +1193,25 @@ static void satelliteRow(int y,const char* name,const char* type,bool selected) 
 
 static void showSatelliteScreen() {
   screen=Screen::Satellite;
-  header("SATELLITES","OBJECT CATALOG  /  TRACKING TARGETS");
-  // Featured ISS card with the embedded spacecraft photograph.
-  tft.fillRoundRect(8,88,304,65,9,0x0822);
-  tft.drawRoundRect(8,88,304,65,9,0x07FF);
-  tft.fillRoundRect(13,93,76,55,6,0x0010);
-  drawUiImage(19,96,ui_iss_jpg,sizeof(ui_iss_jpg));
-  setUiTextDatum(TL_DATUM);setUiTextColor(TFT_WHITE,0x0822);
-  drawUiString("INTERNATIONAL",99,96,1);
-  drawUiString("SPACE STATION",99,108,2);
-  setUiTextColor(TFT_CYAN,0x0822);drawUiString("ISS  /  ZARYA",99,132,1);
-  tft.fillRoundRect(242,96,60,17,7,0x0320);
-  setUiTextDatum(MC_DATUM);setUiTextColor(TFT_GREEN,0x0320);
-  drawUiString("PRIMARY",272,104,1);
+  header("GNSS","QUEScan AN251  /  u-blox M10");
+  tft.fillRoundRect(8,88,304,31,7,0x0822);
+  tft.drawRoundRect(8,88,304,31,7,0x2A69);
+  setUiTextDatum(TL_DATUM);setUiTextColor(TFT_CYAN,0x0822);
+  drawUiString("IN VIEW",17,96,1);
+  drawUiString("IN NAV FIX",174,96,1);
+  const char* labels[6]={"GPS","GLONASS","GALILEO","BEIDOU","QZSS","SBAS"};
+  const int xs[6]={10,164,10,164,10,164};
+  const int ys[6]={126,126,149,149,172,172};
+  for(uint8_t i=0;i<6;i++) {
+    tft.fillRoundRect(xs[i],ys[i],146,20,5,0x0822);
+    tft.drawRoundRect(xs[i],ys[i],146,20,5,0x2A69);
+    setUiTextDatum(TL_DATUM);setUiTextColor(TFT_WHITE,0x0822);
+    drawUiString(labels[i],xs[i]+7,ys[i]+5,1);
+  }
   setUiTextDatum(TL_DATUM);setUiTextColor(MUTED,BG);
-  drawUiString("OTHER OBJECTS",11,157,1);
-  satelliteRow(169,"NOAA-18","WEATHER  /  APT",false);
-  satelliteRow(190,"NOAA-19","WEATHER  /  APT",false);
+  drawUiString("NMEA GSV / VISIBLE  ·  GGA / USED",12,195,1);
   drawNavigation(1);
+  updateOrbitTelemetry();
 }
 static void showAntennaScreen() {
   screen=Screen::Antenna;
@@ -1255,7 +1258,7 @@ static void showSystemScreen() {
   tft.fillRoundRect(8,89,148,57,8,0x0822);tft.drawRoundRect(8,89,148,57,8,0x2A69);
   tft.fillRoundRect(164,89,148,57,8,0x0822);tft.drawRoundRect(164,89,148,57,8,0x2A69);
   setUiTextDatum(TL_DATUM);setUiTextColor(MUTED,0x0822);
-  drawUiString("WI-FI CONNECTION",17,95,1);drawUiString("GPS RECEIVER",173,95,1);
+  drawUiString("WI-FI CONNECTION",17,95,1);drawUiString("GNSS M10 RECEIVER",173,95,1);
   setUiTextColor(wifi?TFT_GREEN:TFT_ORANGE,0x0822);drawUiString(wifi?"ONLINE":"OFFLINE",17,109,2);
   setUiTextColor(fix?TFT_GREEN:TFT_YELLOW,0x0822);drawUiString(fix?"FIX":"SEARCH",173,109,2);
   setUiTextColor(MUTED,0x0822);drawUiString(wifi?WiFi.localIP().toString():"NO NETWORK",17,132,1);
@@ -1645,23 +1648,36 @@ static void handleSerialDisplayDiagnostics() {
 
 static void updateOrbitTelemetry() {
   if(screen!=Screen::Satellite) return;
-  tft.fillRect(10,88,300,105,BG);
-  setUiTextDatum(TL_DATUM);
-  setUiTextColor(TFT_CYAN,BG);
-  String label=selectedSatelliteName;
-  if(label.length()>25) label=label.substring(0,25);
-  drawUiString(label,14,91,2);
-  char norad[32]; snprintf(norad,sizeof(norad),"NORAD %lu",(unsigned long)selectedNoradId);
-  setUiTextColor(MUTED,BG); drawUiString(norad,14,111,1);
-  setUiTextColor(issTleValid?TFT_GREEN:TFT_YELLOW,BG);
-  drawUiString(issTleValid?"TLE OK":"TLE WAIT",220,111,1);
-  char line[40];
-  setUiTextColor(TFT_WHITE,BG);
-  snprintf(line,sizeof(line),"AZ  %6.1f deg",issAzimuthDeg); drawUiString(line,14,132,2);
-  snprintf(line,sizeof(line),"EL  %6.1f deg",issElevationDeg); drawUiString(line,14,153,2);
-  snprintf(line,sizeof(line),"RANGE %7.1f km",issRangeKm); drawUiString(line,164,153,1);
-  setUiTextColor(MUTED,BG);
-  drawUiString(observerUsesGps?"GPS FIX":"DEMO: YEKATERINBURG",14,178,1);
+  const uint32_t nowMs=millis();
+  const uint8_t inView=gnssTracker.totalCount(nowMs);
+  const uint8_t inUse=gps.satellites.isValid()?(uint8_t)gps.satellites.value():0;
+  char value[8];
+  tft.fillRect(82,94,58,18,BG);
+  tft.fillRect(245,94,58,18,BG);
+  setUiTextDatum(MC_DATUM);
+  setUiTextColor(inView?TFT_GREEN:TFT_YELLOW,BG);
+  snprintf(value,sizeof(value),"%02u",(unsigned)inView);
+  drawUiString(value,111,102,2);
+  setUiTextColor(inUse?TFT_CYAN:TFT_YELLOW,BG);
+  snprintf(value,sizeof(value),"%02u",(unsigned)inUse);
+  drawUiString(value,274,102,2);
+
+  const GnssConstellationTracker::System systems[6]={
+    GnssConstellationTracker::GPS,GnssConstellationTracker::GLONASS,
+    GnssConstellationTracker::GALILEO,GnssConstellationTracker::BEIDOU,
+    GnssConstellationTracker::QZSS,GnssConstellationTracker::SBAS
+  };
+  const char* labels[6]={"GPS","GLONASS","GALILEO","BEIDOU","QZSS","SBAS"};
+  const int xs[6]={10,164,10,164,10,164};
+  const int ys[6]={126,126,149,149,172,172};
+  for(uint8_t i=0;i<6;i++) {
+    const uint8_t count=gnssTracker.count(systems[i],nowMs);
+    tft.fillRect(xs[i]+99,ys[i]+3,39,15,0x0822);
+    setUiTextDatum(MR_DATUM);
+    setUiTextColor(count?TFT_GREEN:MUTED,0x0822);
+    snprintf(value,sizeof(value),"%02u",(unsigned)count);
+    drawUiString(value,xs[i]+137,ys[i]+10,2);
+  }
 }
 
 static void startOrbitTimeSync() {
@@ -1897,10 +1913,12 @@ static void sendLocalStatus() {
   JsonDocument doc;
   doc["ok"]=true;
   doc["device"]="CYD Satellite Tracker";
-  doc["firmware"]="V106";
+  doc["firmware"]="V112";
   doc["hardware_id"]=deviceHardwareId;
   JsonObject hardware=doc["hardware"].to<JsonObject>();
   hardware["gps_connected"]=gps.charsProcessed()>0;
+  hardware["gps_model"]="QUEScan AN251 / u-blox M10";
+  hardware["gps_baud_rate"]=115200;
   hardware["angle_sensor_connected"]=sensorSuite.accel_present;
   hardware["azimuth_sensor_connected"]=sensorSuite.mag_present;
   hardware["compass_connected"]=sensorSuite.mag_present;
@@ -1945,7 +1963,42 @@ static void sendLocalStatus() {
     doc["longitude"]=gps.location.lng();
   }
   if(gps.altitude.isValid()) doc["altitude_m"]=gps.altitude.meters();
-  if(gps.satellites.isValid()) doc["gps_satellites"]=gps.satellites.value();
+  const uint32_t gnssNowMs=millis();
+  const uint8_t satellitesInView=gnssTracker.totalCount(gnssNowMs);
+  const uint8_t satellitesInUse=gps.satellites.isValid()?(uint8_t)gps.satellites.value():0;
+  // Keep the legacy field as satellites used in the GGA navigation solution.
+  doc["gps_satellites"]=satellitesInUse;
+  doc["gps_satellites_used"]=satellitesInUse;
+  doc["gps_satellites_in_view"]=satellitesInView;
+  JsonObject gnss=doc["gnss"].to<JsonObject>();
+  gnss["receiver"]="QUEScan AN251 / u-blox M10";
+  gnss["protocol"]="NMEA 4.11";
+  gnss["baud_rate"]=115200;
+  gnss["data_valid"]=satellitesInView>0;
+  gnss["satellites_in_view"]=satellitesInView;
+  gnss["satellites_in_use"]=satellitesInUse;
+  gnss["last_gsv_age_ms"]=gnssTracker.lastGsvMs()?gnssNowMs-gnssTracker.lastGsvMs():0;
+  gnss["checksum_errors"]=gnssTracker.checksumErrors();
+  JsonObject systems=gnss["systems"].to<JsonObject>();
+  systems["gps"]=gnssTracker.count(GnssConstellationTracker::GPS,gnssNowMs);
+  systems["glonass"]=gnssTracker.count(GnssConstellationTracker::GLONASS,gnssNowMs);
+  systems["galileo"]=gnssTracker.count(GnssConstellationTracker::GALILEO,gnssNowMs);
+  systems["beidou"]=gnssTracker.count(GnssConstellationTracker::BEIDOU,gnssNowMs);
+  systems["qzss"]=gnssTracker.count(GnssConstellationTracker::QZSS,gnssNowMs);
+  systems["sbas"]=gnssTracker.count(GnssConstellationTracker::SBAS,gnssNowMs);
+  systems["navic"]=gnssTracker.count(GnssConstellationTracker::NAVIC,gnssNowMs);
+  JsonArray satelliteList=gnss["satellites"].to<JsonArray>();
+  for(uint8_t i=0;i<satellitesInView;i++) {
+    GnssConstellationTracker::Satellite sat;
+    if(!gnssTracker.getFreshSatellite(i,gnssNowMs,sat)) continue;
+    JsonObject item=satelliteList.add<JsonObject>();
+    item["system"]=GnssConstellationTracker::systemLabel(sat.system);
+    item["svid"]=sat.svid;
+    item["elevation_deg"]=sat.elevationDeg;
+    item["azimuth_deg"]=sat.azimuthDeg;
+    item["cn0_dbhz"]=sat.cn0DbHz;
+    item["age_ms"]=gnssNowMs-sat.lastSeenMs;
+  }
   doc["time_valid"]=time(nullptr)>1700000000;
   doc["utc_epoch"]=(long long)time(nullptr);
   JsonObject orbit=doc["orbit"].to<JsonObject>();
@@ -2189,7 +2242,9 @@ void setup() {
   pinMode(Pins::AZ_DIR,OUTPUT);  digitalWrite(Pins::AZ_DIR,LOW);
   pinMode(Pins::EL_STEP,OUTPUT); digitalWrite(Pins::EL_STEP,LOW);
   pinMode(Pins::EL_DIR,OUTPUT);  digitalWrite(Pins::EL_DIR,LOW);
-  Serial2.begin(9600,SERIAL_8N1,Pins::GPS_RX,-1);
+  Serial2.setRxBufferSize(4096);
+  Serial2.begin(115200,SERIAL_8N1,Pins::GPS_RX,-1);
+  Serial.printf("[GNSS] QUEScan AN251 / u-blox M10 UART2 RX GPIO%d @115200 8N1\\n",Pins::GPS_RX);
   beginSensorSuite();
   prefs.begin("cyd-tracker",false);
   uiLanguage=prefs.getUChar("uilang",1); if(uiLanguage>2) uiLanguage=1;
@@ -2213,8 +2268,11 @@ void setup() {
 void loop() {
   handleSerialDisplayDiagnostics();
   while(Serial2.available()) {
-    if(gps.encode(Serial2.read()) && gps.location.isValid()) gpsSeen=true;
+    const char gpsByte=(char)Serial2.read();
+    gnssTracker.encode(gpsByte,millis());
+    if(gps.encode(gpsByte) && gps.location.isValid()) gpsSeen=true;
   }
+  if(gnssTracker.totalCount(millis())>0) gpsSeen=true;
   if(!motorTestActive) serviceSensorSuite();
   serviceMotorTest();
   const uint32_t now=millis();

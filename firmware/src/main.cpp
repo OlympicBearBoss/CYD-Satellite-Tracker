@@ -1180,17 +1180,6 @@ static void showDashboard() {
   lastDashboardRefreshAt=millis();
 }
 
-static void satelliteRow(int y,const char* name,const char* type,bool selected) {
-  const uint16_t fill=selected?0x123B:0x0822;
-  tft.fillRoundRect(9,y,302,19,5,fill);
-  tft.drawRoundRect(9,y,302,19,5,selected?TFT_CYAN:0x2A69);
-  tft.fillCircle(19,y+9,3,selected?TFT_GREEN:TFT_CYAN);
-  setUiTextDatum(TL_DATUM);setUiTextColor(TFT_WHITE,fill);drawUiString(name,29,y+2,1);
-  setUiTextColor(MUTED,fill);drawUiString(type,100,y+3,1);
-  setUiTextDatum(MR_DATUM);setUiTextColor(TFT_YELLOW,fill);
-  drawUiString(selected?"TRACKING":"TLE PENDING",302,y+9,1);
-}
-
 static void showSatelliteScreen() {
   screen=Screen::Satellite;
   header("GNSS","QUEScan AN251  /  u-blox M10");
@@ -1199,7 +1188,6 @@ static void showSatelliteScreen() {
   setUiTextDatum(TL_DATUM);setUiTextColor(TFT_CYAN,0x0822);
   drawUiString("IN VIEW",17,96,1);
   drawUiString("IN NAV FIX",174,96,1);
-  const char* labels[6]={"GPS","GLONASS","GALILEO","BEIDOU","QZSS","SBAS"};
   const int xs[6]={10,164,10,164,10,164};
   const int ys[6]={126,126,149,149,172,172};
   for(uint8_t i=0;i<6;i++) {
@@ -1211,7 +1199,7 @@ static void showSatelliteScreen() {
   setUiTextDatum(TL_DATUM);setUiTextColor(MUTED,BG);
   drawUiString("NMEA GSV / VISIBLE  ·  GGA / USED",12,195,1);
   drawNavigation(1);
-  updateOrbitTelemetry();
+  updateGnssTelemetryScreen();
 }
 static void showAntennaScreen() {
   screen=Screen::Antenna;

@@ -207,6 +207,8 @@ private:
 
     char talker[3] = {fields[0][0], fields[0][1], '\0'};
     lastGsvMs_ = nowMs;
+    // u-blox emits separate GSV sets per constellation talker ID and signal ID.
+    // Merge signal sets by (system, SVID) so a satellite is counted only once.
     // GSV fields 4..7, 8..11, ... are SVID/elevation/azimuth/CN0.
     // The final optional signal-ID field is naturally ignored.
     for (uint8_t i = 4; i + 3 < fieldCount; i = (uint8_t)(i + 4)) {

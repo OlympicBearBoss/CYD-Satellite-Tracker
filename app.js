@@ -123,7 +123,7 @@ async function refreshLiveDevice(){
   const response=await fetch("/api/devices/telemetry",{credentials:"same-origin",cache:"no-store"});
   const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"Не удалось получить состояние");
   const device=(data.devices||[]).find(d=>d.status==="online")||(data.devices||[])[0];
-  if(!device){$("liveDeviceBadge").querySelector("span").textContent="Нет привязанной платы";$("liveDeviceInfo").textContent="Создайте код в профиле → Мои устройства.";["liveDeviceIp","liveDeviceRssi","liveDeviceGps","liveDeviceCoords","liveDeviceSeen"].forEach(id=>$(id).textContent="—");selectObserverSource(null);if(result)result.textContent="Сервер доступен. Устройство пока не передаёт телеметрию.";return;}
+  if(!device){$("liveDeviceBadge").querySelector("span").textContent="Нет привязанной платы";$("liveDeviceInfo").textContent="Создайте код в профиле → Мои устройства.";["liveDeviceIp","liveDeviceRssi","liveDeviceGps","liveDeviceCoords","liveDeviceSeen","liveGpsSats","liveGpsSatsUsed","gpsSatCount"].forEach(id=>{const node=$(id);if(node)node.textContent="—";});if(window.renderGnssTelemetry)window.renderGnssTelemetry(null,false);selectObserverSource(null);if(result)result.textContent="Сервер доступен. Устройство пока не передаёт телеметрию.";return;}
   const tdata=device.telemetry||{},online=device.status==="online";selectObserverSource(device);
   const gnss=tdata.gnss||null,visible=gnss?.satellites_in_view??tdata.gps_satellites_in_view??"—",used=gnss?.satellites_in_use??tdata.gps_satellites??"—";
   if(window.renderGnssTelemetry)window.renderGnssTelemetry(gnss,online);
@@ -136,7 +136,7 @@ async function refreshLiveDevice(){
   $("liveDeviceCoords").textContent=tdata.gps_valid&&Number.isFinite(tdata.latitude)&&Number.isFinite(tdata.longitude)?tdata.latitude.toFixed(5)+", "+tdata.longitude.toFixed(5):"—";
   $("liveDeviceSeen").textContent=device.last_seen_at?new Date(device.last_seen_at*1000).toLocaleString():"—";
   if(result)result.textContent=online?"Телеметрия получена с устройства.":"Последняя связь: "+(device.last_seen_at?new Date(device.last_seen_at*1000).toLocaleString():"нет данных");
- }catch(e){selectObserverSource(null);if(result)result.textContent=e.message;}
+ }catch(e){if(window.renderGnssTelemetry)window.renderGnssTelemetry(null,false);selectObserverSource(null);if(result)result.textContent=e.message;}
 }
 $("testConnection").addEventListener("click",refreshLiveDevice);
 refreshLiveDevice();setInterval(refreshLiveDevice,5000);

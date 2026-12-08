@@ -13,9 +13,9 @@ constexpr int AZ_DIR  = 16;
 constexpr int EL_STEP = 17;
 constexpr int EL_DIR  = 26;
 
-// NEO-6M TX -> ESP32 UART2 RX on GPIO34.
-// GPIO34 is input-only on ESP32 and is used only as GPS UART RX.
-// GPS module RX is not connected / not used by this firmware.
+// QUESCAN AN251 (u-blox M10) TX -> ESP32 UART2 RX on GPIO34.
+// GPIO34 is input-only on ESP32 and is used only as GNSS UART RX.
+// Receiver RX is not connected / not used by this firmware.
 constexpr int GPS_RX = 34;
 constexpr int GPS_TX_UNUSED = -1;
 }

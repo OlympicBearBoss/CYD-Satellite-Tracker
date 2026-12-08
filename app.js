@@ -13,6 +13,62 @@ let lang="ru",selected="iss",logItems=[
 ["19:32:17","WIFI","Тестовый Wi-Fi сигнал стабилен","Demo Wi-Fi signal stable"]
 ];
 const $=id=>document.getElementById(id);
+window.renderGnssTelemetry=function(gnss,connected){
+ const panel=$("gnssPanel");if(!panel)return;
+ const english=lang==="en";
+ const put=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
+ const systems=gnss&&gnss.systems&&typeof gnss.systems==="object"?gnss.systems:{};
+ const satellites=gnss&&Array.isArray(gnss.satellites)?gnss.satellites:[];
+ const inView=Number(gnss?.satellites_in_view??(connected?0:NaN));
+ const inUse=Number(gnss?.satellites_in_use??(connected?0:NaN));
+ put("gnssPanelTitle",english?"GNSS receiver satellites":"Спутники GNSS-приёмника");
+ put("gnssPanelState",connected?(gnss?.data_valid?"CYD LIVE · GNSS":"CYD LIVE · SEARCHING"):(english?"NO CYD DATA":"НЕТ ДАННЫХ CYD"));
+ put("gnssVisibleLabel",english?"IN VIEW":"В ПОЛЕ ВИДИМОСТИ");
+ put("gnssUsedLabel",english?"USED IN FIX":"ИСПОЛЬЗУЮТСЯ В FIX");
+ put("gnssInView",Number.isFinite(inView)?String(inView):"—");
+ put("gnssInUse",Number.isFinite(inUse)?String(inUse):"—");
+ put("gnssReceiver",gnss?.receiver||"QUEScan AN251 · u-blox M10");
+ const root=$("gnssConstellationGroups");if(!root)return;
+ const signature=JSON.stringify([connected,english,inView,inUse,systems,satellites.map(item=>[item.system,item.svid,item.cn0_dbhz])]);
+ if(root.dataset.signature===signature)return;
+ root.dataset.signature=signature;
+ root.replaceChildren();
+ const groups=[
+  ["gps","GPS"],["glonass","GLONASS"],["galileo","GALILEO"],
+  ["beidou","BeiDou"],["qzss","QZSS"],["sbas","SBAS"],["navic","NavIC"]
+ ];
+ for(const [key,label] of groups){
+  const card=document.createElement("section");card.className="gnss-system-card";
+  const head=document.createElement("div");head.className="gnss-system-head";
+  const name=document.createElement("b");name.textContent=label;
+  const count=document.createElement("strong");
+  const detail=satellites.filter(item=>String(item.system||"").toLowerCase()===key||String(item.system||"").toUpperCase()===label.toUpperCase());
+  const rawCount=systems[key];
+  const n=Number(rawCount??detail.length);
+  count.textContent=Number.isFinite(n)?String(n):"—";
+  head.append(name,count);card.append(head);
+  const chips=document.createElement("div");chips.className="gnss-sv-list";
+  detail.sort((a,b)=>Number(a.svid)-Number(b.svid));
+  for(const sat of detail){
+   const chip=document.createElement("span");chip.className="gnss-sv-chip";
+   const id=Number(sat.svid);
+   const signal=Number(sat.cn0_dbhz);
+   chip.textContent="PRN "+(Number.isFinite(id)?String(id):"—")+(Number.isFinite(signal)&&signal>0?" · "+signal:"");
+   chips.append(chip);
+  }
+  if(!detail.length){
+   const empty=document.createElement("span");empty.className="gnss-empty";
+   empty.textContent=n>0?(english?"Satellite IDs not supplied":"Состав не передан"):(connected?(english?"None in view":"Нет видимых спутников"):(english?"Waiting for CYD":"Ожидание CYD"));
+   chips.append(empty);
+  }
+  card.append(chips);root.append(card);
+ }
+ const note=$("gnssDataNote");
+ if(note)note.textContent=english
+  ?"In-view counts come from NMEA GSV; satellites used in the navigation fix come from GGA. These are different measurements. BeiDou B1C signal details may not be fully present in GSV."
+  :"Видимые спутники поступают из NMEA GSV; спутники в навигационном решении — из GGA. Это разные показатели. Данные по сигналам BeiDou B1C могут быть неполными в GSV.";
+};
+
 document.querySelectorAll("[data-i18n]").forEach(el=>{translations.ru[el.dataset.i18n]=el.innerHTML;});
 Object.assign(translations.ru,{centered:"Оси установлены в центр (демо).",stopped:"Движение остановлено (демо).",tracking:"Демонстрационное наведение на цель: ",connection_test_ok:"Проверка демо завершена: отображаются тестовые параметры подключения.",});
 function t(key){return translations[lang][key]||translations.ru[key]||key}
@@ -49,8 +105,8 @@ function applyObserverLocation(location,source){
   $("gpsAlt").textContent=Math.round(next.height*1000)+" м";
   $("gpsAccuracy").textContent=Number.isFinite(next.accuracy)?"±"+Math.round(next.accuracy)+" м":"—";
   $("gpsTime").textContent=new Date(next.timestamp).toLocaleTimeString("ru-RU");
-  $("gpsStatus").innerHTML="<i></i>"+(source==="CYD"?"GPS CYD · NEO-6M":"GPS УСТРОЙСТВА");
-  $("deviceSensorNote").textContent=source==="CYD"?"Используются реальные координаты GPS-приёмника NEO-6M подключённой платы CYD.":"CYD не передаёт действительный GPS FIX. Используется геолокация планшета или телефона.";
+  $("gpsStatus").innerHTML="<i></i>"+(source==="CYD"?"GPS CYD · QUEScan M10":"GPS УСТРОЙСТВА");
+  $("deviceSensorNote").textContent=source==="CYD"?"Используются координаты GNSS-приёмника QUEScan AN251 / u-blox M10 подключённой платы CYD.":"CYD не передаёт действительный GPS FIX. Используется геолокация планшета или телефона.";
  }else{$("gpsStatus").textContent="GPS НЕДОСТУПЕН";$("deviceSensorNote").textContent="Нет действительных координат ни от CYD, ни от геолокации устройства.";}
  window.dispatchEvent(new Event("cyd-observer-change"));
 }
@@ -67,16 +123,20 @@ async function refreshLiveDevice(){
   const response=await fetch("/api/devices/telemetry",{credentials:"same-origin",cache:"no-store"});
   const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"Не удалось получить состояние");
   const device=(data.devices||[]).find(d=>d.status==="online")||(data.devices||[])[0];
-  if(!device){$("liveDeviceBadge").querySelector("span").textContent="Нет привязанной платы";$("liveDeviceInfo").textContent="Создайте код в профиле → Мои устройства.";["liveDeviceIp","liveDeviceRssi","liveDeviceGps","liveDeviceCoords","liveDeviceSeen"].forEach(id=>$(id).textContent="—");selectObserverSource(null);if(result)result.textContent="Сервер доступен. Устройство пока не передаёт телеметрию.";return;}
+  if(!device){$("liveDeviceBadge").querySelector("span").textContent="Нет привязанной платы";$("liveDeviceInfo").textContent="Создайте код в профиле → Мои устройства.";["liveDeviceIp","liveDeviceRssi","liveDeviceGps","liveDeviceCoords","liveDeviceSeen","liveGpsSats","liveGpsSatsUsed","gpsSatCount"].forEach(id=>{const node=$(id);if(node)node.textContent="—";});if(window.renderGnssTelemetry)window.renderGnssTelemetry(null,false);selectObserverSource(null);if(result)result.textContent="Сервер доступен. Устройство пока не передаёт телеметрию.";return;}
   const tdata=device.telemetry||{},online=device.status==="online";selectObserverSource(device);
+  const gnss=tdata.gnss||null,visible=gnss?.satellites_in_view??tdata.gps_satellites_in_view??"—",used=gnss?.satellites_in_use??tdata.gps_satellites??"—";
+  if(window.renderGnssTelemetry)window.renderGnssTelemetry(gnss,online);
+  $("gpsSatCount").textContent=online?String(visible)+" вид. / "+String(used)+" FIX":"—";
+  $("liveGpsSats").textContent=online?String(visible):"—";$("liveGpsSatsUsed").textContent=online?String(used):"—";
   $("liveDeviceBadge").querySelector("span").textContent=online?"Устройство в сети":"Устройство не в сети";
   $("liveDeviceInfo").textContent=device.device_name+" · "+(tdata.firmware||"прошивка не указана");
   $("liveDeviceIp").textContent=tdata.ip||"—";$("liveDeviceRssi").textContent=Number.isFinite(tdata.wifi_rssi)?tdata.wifi_rssi+" dBm":"—";
-  $("liveDeviceGps").textContent=tdata.gps_valid?"FIX · "+(tdata.gps_satellites??"—")+" спутн.":"Нет FIX";
+  $("liveDeviceGps").textContent=tdata.gps_valid?"FIX · "+String(visible)+" вид. / "+String(used)+" в FIX":"Нет FIX";
   $("liveDeviceCoords").textContent=tdata.gps_valid&&Number.isFinite(tdata.latitude)&&Number.isFinite(tdata.longitude)?tdata.latitude.toFixed(5)+", "+tdata.longitude.toFixed(5):"—";
   $("liveDeviceSeen").textContent=device.last_seen_at?new Date(device.last_seen_at*1000).toLocaleString():"—";
   if(result)result.textContent=online?"Телеметрия получена с устройства.":"Последняя связь: "+(device.last_seen_at?new Date(device.last_seen_at*1000).toLocaleString():"нет данных");
- }catch(e){selectObserverSource(null);if(result)result.textContent=e.message;}
+ }catch(e){if(window.renderGnssTelemetry)window.renderGnssTelemetry(null,false);selectObserverSource(null);if(result)result.textContent=e.message;}
 }
 $("testConnection").addEventListener("click",refreshLiveDevice);
 refreshLiveDevice();setInterval(refreshLiveDevice,5000);

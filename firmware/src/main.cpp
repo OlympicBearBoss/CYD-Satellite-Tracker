@@ -932,6 +932,7 @@ static void drawNavigation(uint8_t active) {
 }
 
 static void updateGpsTelemetry();
+static void updateOrbitTelemetry();
 
 
 static void drawEarthArtwork(int cx,int cy,int r) {
@@ -1188,6 +1189,7 @@ static void showSatelliteScreen() {
   setUiTextDatum(TL_DATUM);setUiTextColor(TFT_CYAN,0x0822);
   drawUiString("IN VIEW",17,96,1);
   drawUiString("IN NAV FIX",174,96,1);
+  const char* labels[6]={"GPS","GLONASS","GALILEO","BEIDOU","QZSS","SBAS"};
   const int xs[6]={10,164,10,164,10,164};
   const int ys[6]={126,126,149,149,172,172};
   for(uint8_t i=0;i<6;i++) {
@@ -1199,7 +1201,7 @@ static void showSatelliteScreen() {
   setUiTextDatum(TL_DATUM);setUiTextColor(MUTED,BG);
   drawUiString("NMEA GSV / VISIBLE  ·  GGA / USED",12,195,1);
   drawNavigation(1);
-  updateGnssTelemetryScreen();
+  updateOrbitTelemetry();
 }
 static void showAntennaScreen() {
   screen=Screen::Antenna;

@@ -2244,7 +2244,7 @@ void setup() {
   pinMode(Pins::EL_DIR,OUTPUT);  digitalWrite(Pins::EL_DIR,LOW);
   Serial2.setRxBufferSize(4096);
   Serial2.begin(115200,SERIAL_8N1,Pins::GPS_RX,-1);
-  Serial.printf("[GNSS] QUEScan AN251 / u-blox M10 UART2 RX GPIO%d @115200 8N1\\n",Pins::GPS_RX);
+  Serial.printf("[GNSS] QUEScan AN251 / u-blox M10 UART2 RX GPIO%d @115200 8N1\n",Pins::GPS_RX);
   beginSensorSuite();
   prefs.begin("cyd-tracker",false);
   uiLanguage=prefs.getUChar("uilang",1); if(uiLanguage>2) uiLanguage=1;

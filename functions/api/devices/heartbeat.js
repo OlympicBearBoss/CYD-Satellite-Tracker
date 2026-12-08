@@ -10,6 +10,8 @@ export async function onRequestPost({request,env}) {
     longitude:Number.isFinite(body.longitude)?Math.max(-180,Math.min(180,body.longitude)):null,
     altitude:Number.isFinite(body.altitude)?Math.max(-1000,Math.min(100000,body.altitude)):null,
     gps_satellites:Number.isFinite(body.gps_satellites)?Math.max(0,Math.min(99,Math.round(body.gps_satellites))):null,
+    gps_satellites_in_view:Number.isFinite(body.gps_satellites_in_view)?Math.max(0,Math.min(96,Math.round(body.gps_satellites_in_view))):null,
+    gps_model:String(body.gps_model||"QUEScan AN251 / u-blox M10").slice(0,64),
     firmware:String(body.firmware||"").slice(0,40),
     hardware_id:/^CYD-[A-F0-9]{12}$/.test(String(body.hardware_id||""))?String(body.hardware_id):null,
     gps_connected:body.gps_connected===true,

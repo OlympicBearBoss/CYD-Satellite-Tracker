@@ -109,7 +109,8 @@ public:
   }
 
 private:
-  char line_[128] = {};
+  // Leave room for receiver-specific NMEA 4.11 GSV signal-ID extensions.
+  char line_[192] = {};
   uint8_t length_ = 0;
   Satellite satellites_[MAX_SATELLITES] = {};
   uint32_t lastGsvMs_ = 0;

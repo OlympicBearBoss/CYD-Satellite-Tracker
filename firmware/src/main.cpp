@@ -1089,7 +1089,7 @@ static void drawGpsPanel() {
     tft.drawRoundRect(xs[i],149,ws[i],50,7,i==0?edge:0x2A69);
   }
   setUiTextDatum(TL_DATUM);
-  setUiTextColor(TFT_CYAN,panelHi); drawUiString("GPS",11,155,1);
+  setUiTextColor(TFT_CYAN,panelHi); drawUiString("GNSS",11,155,1);
   setUiTextColor(TFT_CYAN,panelHi); drawUiString("GNSS IN VIEW",117,155,1);
   setUiTextColor(TFT_CYAN,panelHi); drawUiString("LINK",223,155,1);
   updateGpsTelemetry();
